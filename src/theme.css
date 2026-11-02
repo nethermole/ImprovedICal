@@ -1,0 +1,66 @@
+/* Portable light/dark theme foundation — plain CSS, no framework dependency.
+   Copy this file into any project (Vue, React, static HTML, whatever) and
+   `@import`/`<link>` it before your own stylesheet. Nothing here references
+   this app's markup or components; it only defines custom properties plus
+   the light/dark switching mechanism.
+
+   Mechanism:
+   - `color-scheme: light dark` opts into the browser's native dark-mode
+     support so form controls, scrollbars, and the `canvas`/`canvastext`
+     system-color keywords auto-adapt without any extra rules.
+   - Tokens below are redefined under `prefers-color-scheme: dark` — consumers
+     never write a media query themselves, just use the variables.
+   - There is no manual/JS light-dark toggle here; it follows the OS/browser
+     setting. Add a `[data-theme="dark"]` override block if you need one. */
+
+:root {
+  color-scheme: light dark;
+
+  /* surface */
+  --color-bg: #f5f5f7;
+  --color-text: #1a1a1a;
+
+  /* neutral borders (solid) */
+  --border-solid: #999;
+  --border-hairline: #ccc;
+
+  /* neutral borders/tints (alpha over currentColor-ish gray, work on any bg) */
+  --border-strong: rgba(128, 128, 128, 0.6);
+  --border-medium: rgba(128, 128, 128, 0.4);
+  --border-soft: rgba(128, 128, 128, 0.35);
+  --border-subtle: rgba(128, 128, 128, 0.3);
+  --tint-strong: rgba(128, 128, 128, 0.2);
+  --tint: rgba(128, 128, 128, 0.15);
+  --tint-soft: rgba(128, 128, 128, 0.12);
+
+  /* semantic colors */
+  --color-error: #d32f2f;
+  --color-error-bg: rgba(220, 50, 50, 0.15);
+  --color-error-bg-strong: rgba(220, 50, 50, 0.3);
+  --color-success: #2e8b40;
+  --color-success-bg: rgba(40, 160, 80, 0.15);
+  --color-success-bg-strong: rgba(40, 160, 80, 0.3);
+  --color-info: #2b5ed6;
+  --color-info-bg: rgba(40, 100, 220, 0.15);
+  --color-warning: #b8860b;
+  --color-accent: #3366ff;
+
+  /* elevation */
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.15);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.2);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  /* an alternate surface a touch off from --color-bg, e.g. a disabled/N-A
+     panel — needs its own dark-mode value since it isn't just bg+opacity */
+  --surface-alt: #fafafa;
+  --surface-alt-border: rgba(0, 0, 0, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1a1a1a;
+    --color-text: #f5f5f7;
+    --surface-alt: #242424;
+    --surface-alt-border: rgba(255, 255, 255, 0.05);
+  }
+}

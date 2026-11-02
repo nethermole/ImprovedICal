@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+## What this is
+
+A Vue 3 single-page web client for a CalDAV calendar account (iCloud by default), with 2-way sync. The CalDAV server is the only state: there's no app backend and no database. The only things kept in the browser are the login (sessionStorage, or localStorage if "Remember me" is checked) and which calendars are hidden.
+
+Styling follows `../mtgCollectionCataloger`: `src/theme.css` is copied from it unchanged, and `src/index.css` reuses its control patterns (outline buttons, canvas panels, `.settings-menu`, `.status-line`).
+
+## Commands
+
+```
+npm run dev       # Vite dev server, with the CalDAV proxy mounted
+npm run build     # production build
+npm run preview   # serve the build; the proxy is mounted here too
+npm test          # vitest run (src/**/*.test.js, vite/**/*.test.js)
+```
+
+## The CORS proxy (`vite/davProxy.js`)
+
+CalDAV servers, iCloud included, send no CORS headers, so the browser can't call them directly. A Vite plugin mounts a stateless forwarding middleware at `/dav/<host[:port]>/<path>` → `https://<host>/<path>` on both the dev and preview servers. Only hosts on the allowlist are forwarded: `DAV_ALLOWED_HOSTS` env var, comma-separated, default `*.icloud.com`. It's needed because iCloud hands out absolute URLs on per-account partition hosts (`pNN-caldav.icloud.com`) during discovery.
+
+Consequence: a plain static deploy of `dist/` will **not** work. Hosting this anywhere needs something equivalent to the proxy (a tiny edge function, or a desktop wrapper such as Tauri where CORS doesn't apply).
+
+## Logs (`logs/app.log`)
+
+While the dev/preview server runs, `vite/devLog.js` appends to `logs/app.log` (gitignored by `*.log`):
+- `[dav]` lines from the proxy: method, target, status and timing for each request.
+- `[app]` lines that the browser POSTs to `/__log` via `src/lib/log.js`: sign-in, sync changes, shown errors, uncaught errors, MyTime paste parsing, the import plan, and each import write.
+
+Check this file to debug a run the user did in their browser. Never log credentials or full iCalendar bodies. The bookmarklet can't reach the server, so it appends a `[MyTime bookmarklet vN] …` summary line to the copied text, and the app logs that line when it's pasted.
+
+## Architecture
+
+- `src/lib/davClient.js`: request helper (maps absolute URLs to the proxy only at fetch time), Basic auth, and 207 Multi-Status parsing. Callers always work with real absolute URLs.
+- `src/lib/caldav.js`: discovery (principal → calendar-home-set, falling back to `/.well-known/caldav`), `listCalendars` (with `getctag`/`sync-token`, Apple color, write privilege), `fetchEventResources` (calendar-query REPORT with a time-range), and `putEvent`/`deleteEvent`. Creates send `If-None-Match: *` and updates/deletes send `If-Match: <etag>`, so a concurrent change surfaces as a 412 and is never silently overwritten.
+- `src/lib/icalEvents.js`: ical.js wrapper. `expandResource` turns a stored resource into occurrences, expanding RRULEs client-side with RECURRENCE-ID overrides applied and VTIMEZONEs registered. `buildEventIcs`/`updateEventIcs` write events. Updates edit the parsed component in place, so alarms, attendees and X- props survive. New and edited times are written in the browser's IANA zone (`TZID=…`) with a VTIMEZONE generated from the browser's own offset changes (`buildVtimezone`), never as UTC, which calendar apps display as GMT. Occurrences carry `utc: true` when stored as UTC, and the MyTime import rewrites such events. Internal date convention: `end` is exclusive, and all-day events use local midnights.
+- `src/composables/useCalendar.js`: all app state plus the sync loop. Fetches the visible 6-week grid range for every calendar, then polls `listCalendars` every 60s and on window focus, re-fetching only calendars whose ctag changed. After every write it re-fetches that calendar.
+- Components: `LoginForm`, `AccountMenu` (gear panel), `CalendarList` (visibility toggles), `MonthView` (grid; `src/lib/monthLayout.js` puts each week row on a shared time axis, with events as tall as their duration), `EventEditor` (modal), `MyTimePanel` (MyTime shift import), `AppointmentPanel` (appointment finder: `src/lib/appointmentFinder.js` finds free stretches of at least a given duration within a daily availability window across a date range, against the shown calendars, fetched via `fetchOccurrences` since the range can leave the visible month; the range defaults to today through the last event on the Job calendar; hovering an opening's book button marks it on the month view, a checkbox marks all of them, and other events fade while any are marked), and `CommutePanel` (enter a commute length, press "Pick an event", then click an event on the month view: `addCommutes` in `useCalendar.js` writes a "Commute" event of that length directly before and after it, on the same calendar; MonthView's `picking` prop outlines hovered events in white and turns chip clicks into `pick-event`). The settings panel can hide past weeks and any of the sidebar panels, including the calendar list. Hiding the list only hides the panel: calendars already toggled off stay hidden. It can also tint days with no Job calendar events (commutes don't count) light blue, via MonthView's `offDayCalendar` prop, up to the last Job event day (App.vue looks it up up to a year ahead, beyond the shown weeks).
+
+## MyTime shift import
+
+MyTime (UKG) has no API, so shifts arrive by copy-paste. `src/lib/mytimeBookmarklet.js` is a bookmarklet that runs *on the MyTime page*: it presses the bottom "Load more" (any element with exactly that visible text) until two presses in a row add no shifts, then copies the page text. `src/lib/mytimeSchedule.js` parses that text (format documented at the top of the file, and in the test fixture) into shifts and event drafts with UIDs `mytime-YYYY-MM-DD-N`. `planShiftImport`/`applyShiftImport` in `useCalendar.js` match those UIDs against the target calendar: they create, update, or delete `mytime-` events. Deletion only touches events whose start falls inside the date range the paste covers. The panel's "Add commutes" checkbox (remembered in localStorage) adds a 35-minute "Commute" draft before and after each shift (`mytime-…-N-commute-to` / `-commute-from`), so they sync like shifts: added for already-imported shifts, and removed if the box is later unchecked. The panel's link to the schedule page comes from `VITE_MYTIME_URL` in `.env.local` (gitignored; see `.env.example`) and is hidden when unset, so the employer-specific URL stays out of the repo.
+
+## Known POC limits
+
+- Recurring events: the editor changes the whole series' title/location/notes; times are read-only, and delete removes the whole series. There's no per-instance editing yet.
+- An existing event can't be moved to a different calendar.
+- Month view only.
+- Not yet verified end-to-end against a real iCloud account. Unit tests cover parsing and ICS generation, and the proxy was smoke-tested against caldav.icloud.com (unauthenticated → 401).

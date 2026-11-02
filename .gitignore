@@ -1,0 +1,42 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+
+# MTGJSON source dump (600+MB, regenerate public/data/cardData.json via `npm run build:data`)
+AllPrintings.json
+
+# Server-persisted collection data (per-user, not source)
+server/data
+
+# Bucket-rule caches/scripts data (see docs/buckets-plan.md) — price cache is
+# time-sensitive and gitignored; reservedList.json/dragonTypes.json stay tracked.
+scripts/data/priceCache.json
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# Editor/IDE
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# Test/coverage output
+coverage
+
+# Claude Code config (credentials, transcripts) and personal schedule fixture
+.claude/
+src/lib/mytimeSchedule.test.js

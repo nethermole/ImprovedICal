@@ -1,0 +1,907 @@
+/* App styles. Colors all come from theme.css tokens (copied verbatim from
+   ../mtgCollectionCataloger), and the control idioms — transparent buttons
+   with a --border-strong outline that firms to currentColor on hover,
+   canvas/canvastext panels with --shadow-sm — mirror that app's index.css. */
+
+:root {
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.app {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+}
+
+.app-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.app-header h1 {
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.app-header-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ---- buttons ---- */
+
+.settings-btn,
+.nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.settings-btn {
+  width: 2rem;
+}
+
+.nav-btn {
+  min-width: 2rem;
+  padding: 0 0.6rem;
+  font-size: 0.9rem;
+}
+
+.settings-btn:hover:not(:disabled),
+.settings-btn:focus-visible,
+.nav-btn:hover,
+.nav-btn:focus-visible {
+  border-color: currentColor;
+}
+
+.settings-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.month-nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.primary-btn,
+.secondary-btn,
+.confirm-delete-btn {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.primary-btn {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: white;
+}
+
+.secondary-btn:hover,
+.secondary-btn:focus-visible {
+  border-color: currentColor;
+}
+
+.primary-btn:hover:not(:disabled),
+.primary-btn:focus-visible {
+  filter: brightness(1.1);
+}
+
+.primary-btn:disabled,
+.confirm-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.confirm-delete-btn {
+  border-color: var(--color-error);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.confirm-delete-btn:hover:not(:disabled),
+.confirm-delete-btn:focus-visible {
+  background: var(--color-error-bg-strong);
+}
+
+/* Hold-to-delete: a fill grows across the button over the 2s hold and
+   snaps back if it's released early. */
+.hold-delete-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.hold-delete-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-error);
+  opacity: 0.35;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.hold-delete-btn.holding::before {
+  transform: scaleX(1);
+  transition: transform 2s linear;
+}
+
+.hold-delete-btn > span {
+  position: relative;
+}
+
+/* ---- account menu (same as the cataloger's settings menu) ---- */
+
+.settings-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.settings-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  min-width: 220px;
+  padding: 0.5rem;
+  background: canvas;
+  color: canvastext;
+  border: 1px solid var(--border-solid);
+  border-radius: 6px;
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-status {
+  margin: 0.3rem 0 0;
+  padding: 0 0.2rem;
+  font-size: 0.78rem;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
+.settings-option {
+  margin-top: 0.4rem;
+  padding: 0.2rem;
+  font-size: 0.85rem;
+}
+
+.settings-status-muted {
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.settings-purge-btn {
+  width: 100%;
+  margin-top: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.settings-purge-btn:hover,
+.settings-purge-btn:focus-visible {
+  border-color: currentColor;
+}
+
+/* ---- forms ---- */
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 420px;
+}
+
+.login-form h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.25rem;
+}
+
+.login-form .primary-btn {
+  align-self: flex-start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.field input,
+.field select,
+.field textarea {
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  font-size: 0.95rem;
+  border: 1px solid var(--border-solid);
+  border-radius: 6px;
+  background: canvas;
+  color: canvastext;
+}
+
+.field input:disabled,
+.field select:disabled,
+.field textarea:disabled {
+  opacity: 0.6;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field-row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.checkbox-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  padding: 0.2rem 0;
+  cursor: pointer;
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.empty-state {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.status-line {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  margin: 0;
+}
+
+.status-line.sync-error {
+  opacity: 1;
+  color: var(--color-error);
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+/* ---- layout ---- */
+
+.month-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.month-heading h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.calendar-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+/* Beside the grid, the sidebar stays on screen while the page scrolls,
+   scrolling on its own when it's taller than the window. */
+@media (min-width: 761px) {
+  .sidebar {
+    position: sticky;
+    top: 0.75rem;
+    max-height: calc(100vh - 1.5rem);
+    overflow-y: auto;
+  }
+}
+
+.calendar-list h2,
+.mytime-panel h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.75;
+  margin: 0 0 0.5rem;
+}
+
+.mytime-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid white;
+  border-radius: 6px;
+}
+
+.mytime-link {
+  font-size: 0.9rem;
+  color: inherit;
+}
+
+.mytime-bookmarklet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.mytime-bookmarklet a {
+  text-decoration: none;
+  color: inherit;
+  cursor: grab;
+}
+
+.mytime-bookmarklet p {
+  margin: 0;
+}
+
+.mytime-panel textarea {
+  font-size: 0.8rem;
+}
+
+.mytime-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mytime-panel > p {
+  margin: 0;
+}
+
+.mytime-shifts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.mytime-shifts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.mytime-shift-same {
+  opacity: 0.6;
+}
+
+.mytime-shift-removed {
+  color: var(--color-error);
+}
+
+.mytime-shift-removed span:first-child {
+  text-decoration: line-through;
+}
+
+.mytime-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.mytime-shift-removed .mytime-badge {
+  color: var(--color-error);
+}
+
+.mytime-choice {
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: none;
+  padding: 0 0.3rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.mytime-shift-replace .mytime-choice {
+  color: var(--color-warning);
+}
+
+.mytime-shift-ignore {
+  opacity: 0.5;
+}
+
+.mytime-shift-ignore span:first-child {
+  text-decoration: line-through;
+}
+
+.mytime-shift-ignore .mytime-choice {
+  color: inherit;
+}
+
+/* Commute events, listed between their shifts' lines. */
+.mytime-commute {
+  padding-left: 1rem;
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.appointment-panel .field input {
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+}
+
+.appointment-duration {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  /* Fieldsets otherwise refuse to shrink below their content's width. */
+  min-inline-size: 0;
+}
+
+.appointment-duration input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.appointment-duration legend {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+/* Unit label under each number box, lighter than a field title. */
+.appointment-duration .field > span {
+  font-size: 0.75rem;
+  font-weight: 400;
+  opacity: 0.7;
+  margin: 0.15rem 0 0;
+}
+
+/* Each suggestion: date over times, never wrapped mid-line; badge to the right. */
+.appointment-list {
+  gap: 0.4rem;
+}
+
+.appointment-list li {
+  align-items: center;
+}
+
+.appointment-when {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.appointment-when span:first-child {
+  font-weight: 600;
+}
+
+.appointment-panel .checkbox-option {
+  font-size: 0.8rem;
+}
+
+.calendar-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.calendar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-readonly {
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+/* ---- month grid ---- */
+
+.month-view {
+  display: grid;
+  /* Wide enough for a full "9:30 AM Job 09:30-06:30" chip; scrolls sideways
+     rather than truncating when the window is narrower than seven of these. */
+  grid-template-columns: repeat(7, minmax(10.5rem, 1fr));
+  overflow-x: auto;
+  border-top: 1px solid var(--border-hairline);
+  border-left: 1px solid var(--border-hairline);
+}
+
+.month-view-hours {
+  grid-template-columns: repeat(7, minmax(10.5rem, 1fr)) auto;
+}
+
+/* Weekly job-hours total after each week row. */
+.month-hours {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: right;
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.month-hours-none {
+  opacity: 0.45;
+  font-weight: normal;
+}
+
+.month-weekday {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.75;
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.month-cell {
+  /* Rows (date, all-day rows, time axis shared by the whole week) are set
+     inline by MonthView. Overlapping events sit side by side in --lanes columns. */
+  display: grid;
+  grid-template-columns: repeat(var(--lanes, 1), minmax(0, 1fr));
+  align-content: start;
+  column-gap: 2px;
+  min-height: 6.5rem;
+  padding: 0.25rem;
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  cursor: pointer;
+  min-width: 0;
+  /* The cell's background as layers, mirrored by .event-chip-over. */
+  --cell-base: var(--color-bg);
+  --cell-tint: transparent;
+  --cell-off: transparent;
+}
+
+.month-empty {
+  grid-column: 1 / -1;
+  padding: 1rem 0.5rem;
+  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.month-cell:hover {
+  background: var(--tint-soft);
+  --cell-tint: var(--tint-soft);
+}
+
+.month-cell-outside {
+  background: var(--surface-alt);
+  --cell-base: var(--surface-alt);
+  --cell-tint: transparent;
+}
+
+/* Days with no Job calendar events. An image layer, so it tints over the
+   outside-month and hover backgrounds instead of replacing them. */
+.month-cell-off {
+  --cell-off: rgba(70, 130, 255, 0.16);
+  background-image: linear-gradient(var(--cell-off), var(--cell-off));
+}
+
+.month-cell-outside .month-date {
+  opacity: 0.45;
+}
+
+.month-date {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: 2px;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.8rem;
+  text-align: center;
+  border-radius: 999px;
+}
+
+.month-cell-today .month-date {
+  background: var(--color-accent);
+  color: white;
+  font-weight: 600;
+}
+
+.event-chip {
+  --event-color: var(--color-accent);
+  /* Fills its grid area (minus a 2px gap below); the label lines sit at the top. */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-self: stretch;
+  min-width: 0;
+  margin-bottom: 2px;
+  line-height: 1.15rem;
+  padding: 0.1rem 0.35rem;
+  border: none;
+  border-left: 3px solid var(--event-color);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--event-color) 14%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  position: relative;
+}
+
+/* Recurring events: a small circular-arrow icon in the top right corner,
+   with the label lines kept clear of it. */
+.event-chip-recurring {
+  padding-right: 1.25rem;
+}
+
+.event-chip-repeat {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.2rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 40%, white);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.event-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event-chip-end {
+  opacity: 0.75;
+}
+
+.event-chip:hover,
+.event-chip:focus-visible {
+  background: color-mix(in srgb, var(--event-color) 28%, transparent);
+}
+
+/* A short chip drawn taller than its time, running over the top of the next
+   event: on top, and opaque so the two labels don't show through each other.
+   Its tint is layered over a copy of the cell's own background, so it looks
+   the same as any other chip. */
+.event-chip-over {
+  --chip-tint: color-mix(in srgb, var(--event-color) 14%, transparent);
+  z-index: 1;
+  background:
+    linear-gradient(var(--chip-tint), var(--chip-tint)),
+    linear-gradient(var(--cell-off), var(--cell-off)),
+    linear-gradient(var(--cell-tint), var(--cell-tint)),
+    var(--cell-base);
+}
+
+.event-chip-over:hover,
+.event-chip-over:focus-visible {
+  --chip-tint: color-mix(in srgb, var(--event-color) 28%, transparent);
+}
+
+/* Commute panel's event picker: a white outline around the hovered event,
+   drawn inside the chip so neighbours and the cell edge don't clip it. */
+.month-view-picking .event-chip {
+  cursor: crosshair;
+}
+
+.month-view-picking .event-chip:hover,
+.month-view-picking .event-chip:focus-visible {
+  z-index: 2;
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+
+.event-chip-allday {
+  background: color-mix(in srgb, var(--event-color) 70%, transparent);
+  color: white;
+}
+
+.event-chip-allday:hover,
+.event-chip-allday:focus-visible {
+  background: var(--event-color);
+}
+
+.event-chip-continued {
+  opacity: 0.8;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* Appointment finder hover preview: the free stretch in light blue, with the
+   picked appointment time as a solid blue box inside it. */
+/* Current time across today's cell, over the events; --frac is how far into its 15-minute row. */
+.month-now {
+  grid-column: 1 / -1;
+  align-self: start;
+  z-index: 2;
+  height: 2px;
+  margin-top: calc(var(--frac) * 0.5rem - 1px);
+  background: #fffef0;
+  box-shadow: 0 0 2px rgba(255, 236, 130, 0.8);
+  pointer-events: none;
+  position: relative;
+}
+
+/* Time until the next event, sitting on the right end of the now line. */
+.month-now-label {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #4a4a4a;
+  color: #fffef0;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  white-space: nowrap;
+}
+
+.appointment-preview {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+  border-radius: 3px;
+  /* Opaque (mixed into the page colour), so the cell's hover tint doesn't show through. */
+  background: color-mix(in srgb, #2f80ed 25%, canvas);
+  pointer-events: none;
+  /* Start times at the top, a free stretch's end time at the bottom. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.appointment-preview-label {
+  color: var(--color-text);
+  font-size: 0.7rem;
+  line-height: 1rem;
+  padding: 0 0.3rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appointment-preview-end {
+  margin-top: auto;
+}
+
+/* "Show openings on calendar": each whole opening in the bright pick colour. */
+.appointment-preview-full {
+  background: #2f80ed;
+}
+
+.appointment-preview-full .appointment-preview-label {
+  color: white;
+}
+
+/* Other events fade while appointment openings are shown on the calendar. */
+.month-view-previewing .event-chip {
+  opacity: 0.35;
+}
+
+.appointment-preview-pick {
+  display: block;
+  background: #2f80ed;
+  color: white;
+  font-size: 0.7rem;
+  line-height: 1rem;
+  padding: 0 0.3rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appointment-preview-outlined {
+  box-shadow: inset 0 0 0 2px white;
+}
+
+
+/* ---- modal ---- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 6vh 1rem;
+  background: rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 460px;
+  padding: 1.25rem;
+  background: canvas;
+  color: canvastext;
+  border: 1px solid var(--border-solid);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+}
+
+.event-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.event-editor h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.modal-actions-spacer {
+  flex: 1;
+}
