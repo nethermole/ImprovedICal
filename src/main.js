@@ -2,10 +2,10 @@ import { createApp } from 'vue';
 import App from './App.vue';
 import './theme.css';
 import './index.css';
-import { log, logUncaughtErrors } from './lib/log.js';
+import { log, logDev, logUncaughtErrors } from './lib/log.js';
 
 logUncaughtErrors();
-log('page loaded');
+logDev('page loaded');
 
 const app = createApp(App);
 app.config.errorHandler = (err, _instance, info) => {

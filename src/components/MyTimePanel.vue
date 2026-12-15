@@ -107,13 +107,20 @@ watch(drafts, (list) => {
   if (!pasted.value.trim()) return;
   list = list.filter((d) => !d.shiftUid);
   const { range } = parsed.value;
-  log('mytime paste parsed', {
+  const summary = {
     lines: pasted.value.split('\n').filter((l) => l.trim()).length,
     bookmarklet: pasted.value.match(BOOKMARKLET_SUMMARY_RE)?.[0] ?? '(none — copied by hand or old bookmark)',
-    shifts: list.map((d) => `${d.uid} ${logTime(d.start)}–${logTime(d.end).slice(11)} ${d.summary}`),
-    range: range && [logTime(range.start), logTime(range.end)],
     commute: commute.value,
-  });
+  };
+  log(
+    'mytime paste parsed',
+    {
+      ...summary,
+      shifts: list.map((d) => `${d.uid} ${logTime(d.start)}–${logTime(d.end).slice(11)} ${d.summary}`),
+      range: range && [logTime(range.start), logTime(range.end)],
+    },
+    { ...summary, shifts: list.length, rangeDays: range ? Math.round((range.end - range.start) / 86_400_000) : 0 }
+  );
 });
 
 watch([drafts, target], () => {

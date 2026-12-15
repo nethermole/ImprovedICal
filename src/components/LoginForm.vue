@@ -43,7 +43,11 @@ function submit() {
     <p class="hint">
       iCloud requires an app-specific password, created at appleid.apple.com under
       Sign-In and Security. Your credentials only go to the CalDAV server, through this
-      app's local dev-server proxy.
+      app's proxy.
+    </p>
+    <p class="hint">
+      Errors and sign-in activity are logged for 14 days to help fix bugs, under a
+      scrambled ID rather than your email.
     </p>
     <button type="submit" class="primary-btn" :disabled="connecting">
       {{ connecting ? 'Connecting…' : 'Connect' }}

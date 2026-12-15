@@ -18,7 +18,7 @@ import { deleteEvent, discover, fetchEventResources, listCalendars, putEvent } f
 import { buildEventIcs, expandResource, newUid, updateEventIcs } from '../lib/icalEvents.js';
 import { monthGrid, startOfMonth } from '../lib/dates.js';
 import { COMMUTE_MINUTES, SHIFT_UID_PREFIX } from '../lib/mytimeSchedule.js';
-import { log, logTime } from '../lib/log.js';
+import { log, logDev, logTime, setLogUser } from '../lib/log.js';
 
 const ACCOUNT_KEY = 'calendar-account-v1';
 const HIDDEN_KEY = 'calendar-hidden-v1';
@@ -123,7 +123,7 @@ export function useCalendar() {
         ? latest
         : latest.filter((c) => !previous.has(c.url) || !c.ctag || previous.get(c.url) !== c.ctag);
       await Promise.all(changed.map(fetchCalendar));
-      if (changed.length) log('sync: re-fetched changed calendars', { calendars: changed.map((c) => c.name), full });
+      if (changed.length) logDev('sync: re-fetched changed calendars', { calendars: changed.map((c) => c.name), full });
       for (const url of Object.keys(resourcesByCalendar)) {
         if (!latest.some((c) => c.url === url)) delete resourcesByCalendar[url];
       }
@@ -158,6 +158,8 @@ export function useCalendar() {
     status.value = 'connecting';
     error.value = '';
     auth = basicAuth(username, password);
+    // Tagged before the outcome is known, so a failed sign-in can be found too.
+    setLogUser(username);
     log('sign-in started', { serverUrl });
     try {
       const { homeUrl } = await discover(serverUrl, auth);
@@ -166,10 +168,12 @@ export function useCalendar() {
       await fetchAll();
       lastSynced.value = new Date();
       status.value = 'ready';
-      log('signed in', {
-        calendars: calendars.value.map((c) => `${c.name}${c.readOnly ? ' (read-only)' : ''}`),
-        events: Object.values(resourcesByCalendar).reduce((n, list) => n + list.length, 0),
-      });
+      const events = Object.values(resourcesByCalendar).reduce((n, list) => n + list.length, 0);
+      log(
+        'signed in',
+        { calendars: calendars.value.map((c) => `${c.name}${c.readOnly ? ' (read-only)' : ''}`), events },
+        { calendars: calendars.value.length, readOnly: calendars.value.filter((c) => c.readOnly).length, events }
+      );
 
       // The app-specific password has to be kept to talk to the server at
       // all; by default only for this tab (sessionStorage), and in
@@ -186,6 +190,7 @@ export function useCalendar() {
       status.value = 'signedOut';
       log('sign-in failed');
       setError(err);
+      setLogUser(null);
     }
   }
 
@@ -198,6 +203,8 @@ export function useCalendar() {
         // ignore
       }
     }
+    log('signed out');
+    setLogUser(null);
     auth = null;
     account.value = null;
     calendars.value = [];
@@ -312,11 +319,11 @@ export function useCalendar() {
       { start: new Date(+occurrence.start - ms), end: occurrence.start },
       { start: occurrence.end, end: new Date(+occurrence.end + ms) },
     ];
-    log('commute: adding', {
-      event: `${logTime(occurrence.start)}–${logTime(occurrence.end)}`,
-      calendar: cal.name,
-      minutes,
-    });
+    log(
+      'commute: adding',
+      { event: `${logTime(occurrence.start)}–${logTime(occurrence.end)}`, calendar: cal.name, minutes },
+      { minutes }
+    );
     return write(cal.url, async () => {
       for (const { start, end } of legs) {
         const uid = newUid();
@@ -356,12 +363,16 @@ export function useCalendar() {
       }
     }
 
-    log('shift import: checked calendar', {
-      calendar: calendars.value.find((c) => c.url === calendarUrl)?.name,
-      range: [logTime(range.start), logTime(range.end)],
-      eventsInRange: fetched.length,
-      previouslyImported: [...existing.keys()],
-    });
+    log(
+      'shift import: checked calendar',
+      {
+        calendar: calendars.value.find((c) => c.url === calendarUrl)?.name,
+        range: [logTime(range.start), logTime(range.end)],
+        eventsInRange: fetched.length,
+        previouslyImported: [...existing.keys()],
+      },
+      { eventsInRange: fetched.length, previouslyImported: existing.size }
+    );
 
     const plan = { create: [], update: [], remove: [], unchanged: 0 };
     for (const draft of drafts) {
@@ -389,18 +400,29 @@ export function useCalendar() {
     }
     // Only events starting in the pasted range can have left the schedule.
     plan.remove = [...existing.values()].filter(({ occurrence: o }) => o.start < range.end);
-    log('shift import: plan', {
-      create: plan.create.map(({ draft, match }) =>
-        match ? `${draft.uid} (same times as existing "${match.occurrence.summary}")` : draft.uid
-      ),
-      update: plan.update.map((u) => ({
-        uid: u.draft.uid,
-        was: `${logTime(u.previous.start)}–${logTime(u.previous.end)} ${u.previous.summary}${u.previous.utc ? ' (UTC)' : ''}`,
-        now: `${logTime(u.draft.start)}–${logTime(u.draft.end)} ${u.draft.summary}`,
-      })),
-      remove: plan.remove.map((r) => r.occurrence.uid),
-      unchanged: plan.unchanged,
-    });
+    log(
+      'shift import: plan',
+      {
+        create: plan.create.map(({ draft, match }) =>
+          match ? `${draft.uid} (same times as existing "${match.occurrence.summary}")` : draft.uid
+        ),
+        update: plan.update.map((u) => ({
+          uid: u.draft.uid,
+          was: `${logTime(u.previous.start)}–${logTime(u.previous.end)} ${u.previous.summary}${u.previous.utc ? ' (UTC)' : ''}`,
+          now: `${logTime(u.draft.start)}–${logTime(u.draft.end)} ${u.draft.summary}`,
+        })),
+        remove: plan.remove.map((r) => r.occurrence.uid),
+        unchanged: plan.unchanged,
+      },
+      {
+        create: plan.create.length,
+        matchingExisting: plan.create.filter((c) => c.match).length,
+        update: plan.update.length,
+        utcRewrites: plan.update.filter((u) => u.previous.utc).length,
+        remove: plan.remove.length,
+        unchanged: plan.unchanged,
+      }
+    );
     return plan;
   }
 
@@ -419,6 +441,7 @@ export function useCalendar() {
       if (choice !== 'new' && choice !== 'replace') continue;
       const replacing = choice === 'replace' && match;
       createWrites.push({
+        kind: 'create',
         what: `create ${d.uid}${replacing ? ` replacing "${match.occurrence.summary}"` : ''}`,
         run: async () => {
           await putEvent(new URL(`${d.uid}.ics`, base).href, buildEventIcs(d.uid, d), auth, null);
@@ -430,29 +453,30 @@ export function useCalendar() {
     const writes = [
       ...createWrites,
       ...plan.update.filter(({ draft }) => choices[draft.uid] !== 'ignore').map(({ resource, draft }) => ({
+        kind: 'update',
         what: `update ${draft.uid}`,
         run: () => putEvent(resource.url, updateEventIcs(resource.ics, draft), auth, resource.etag),
       })),
       ...plan.remove.map(({ resource, occurrence }) => ({
+        kind: 'remove',
         what: `remove ${occurrence.uid}`,
         run: () => deleteEvent(resource.url, auth, resource.etag),
       })),
     ];
-    log('shift import: applying', {
-      writes: writes.length,
-      ignored: [...plan.create, ...plan.update]
-        .filter(({ draft }) => choices[draft.uid] === 'ignore')
-        .map(({ draft }) => draft.uid),
-    });
+    const ignored = [...plan.create, ...plan.update]
+      .filter(({ draft }) => choices[draft.uid] === 'ignore')
+      .map(({ draft }) => draft.uid);
+    log('shift import: applying', { writes: writes.length, ignored }, { writes: writes.length, ignored: ignored.length });
     let failed = 0;
     // One at a time, to stay well clear of server rate limits.
-    for (const { what, run } of writes) {
+    for (const { kind, what, run } of writes) {
       try {
         await run();
-        log(`shift import: ${what} ok`);
+        logDev(`shift import: ${what} ok`);
       } catch (err) {
         failed += 1;
-        log(`shift import: ${what} FAILED`, { status: err?.status, message: err?.message });
+        const reason = { status: err?.status, message: err?.message };
+        log('shift import: write FAILED', { what, ...reason }, { kind, ...reason });
         setError(err);
       }
     }

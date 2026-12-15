@@ -11,7 +11,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { findOpenings, lastDay, MAX_DAYS, windowMinutes } from '../lib/appointmentFinder.js';
 import { addDays, formatTime, fromInputs, startOfDay, toDateInput } from '../lib/dates.js';
 import { pickShiftCalendar, rememberedShiftCalendar } from '../lib/mytimeSchedule.js';
-import { log } from '../lib/log.js';
+import { log, logDev } from '../lib/log.js';
 
 const props = defineProps({
   calendars: { type: Array, required: true },
@@ -103,7 +103,7 @@ async function search() {
     if (mine !== request) return;
     days.value = findOpenings(query, occurrences);
     searchedMinutes.value = query.minutes;
-    log('appointment finder: searched', {
+    logDev('appointment finder: searched', {
       ...query,
       calendars: shown.value.map((c) => c.name),
       openings: days.value.reduce((n, d) => n + d.openings.length, 0),

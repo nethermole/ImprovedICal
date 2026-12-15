@@ -16,6 +16,8 @@
  * an open proxy to arbitrary sites.
  */
 
+import { usernameFromAuthHeader } from './appLog.js';
+
 const PREFIX = '/dav/';
 
 // Request headers worth forwarding. Everything else (cookies, origin,
@@ -59,8 +61,10 @@ function rewriteLocation(location, upstreamUrl) {
   return `${PREFIX}${abs.host}${abs.pathname}${abs.search}`;
 }
 
-// `log(source, message, data?)` (see devLog.js) gets one line per request:
-// method, target, status and timing — never headers or bodies.
+// `log(source, message, data?, username?)` (see appLog.js) gets one line per
+// request: method, target, status and timing, never headers or bodies. The
+// line goes to the user's log only when the server accepted their login (not
+// a 401), so a made-up username can't put lines in someone else's log.
 export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
   return async function davProxy(req, res, next) {
     if (!req.url.startsWith(PREFIX)) return next();
@@ -70,8 +74,14 @@ export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
     const host = slash === -1 ? rest : rest.slice(0, slash);
     const path = slash === -1 ? '/' : rest.slice(slash);
     const started = Date.now();
-    const done = (status, extra = '') =>
-      log('dav', `${req.method} ${host}${path} → ${status} (${Date.now() - started}ms)${extra}`);
+    const username = usernameFromAuthHeader(req.headers.authorization);
+    const done = (status, extra = '', verified = false) =>
+      log(
+        'dav',
+        `${req.method} ${host}${path} → ${status} (${Date.now() - started}ms)${extra}`,
+        undefined,
+        verified ? username : null
+      );
 
     if (!host || !hostAllowed(host, allowedHosts)) {
       done(403, ' host not allowed');
@@ -106,7 +116,7 @@ export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
       if (upstream.status === 401) res.removeHeader('www-authenticate');
 
       res.end(Buffer.from(await upstream.arrayBuffer()));
-      done(upstream.status);
+      done(upstream.status, '', upstream.status !== 401);
     } catch (err) {
       done(502, ` ${err.message}`);
       res.statusCode = 502;

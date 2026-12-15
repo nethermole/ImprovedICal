@@ -21,13 +21,15 @@ CalDAV servers, iCloud included, send no CORS headers, so the browser can't call
 
 Consequence: a plain static deploy of `dist/` will **not** work. Hosting this anywhere needs something equivalent to the proxy (a tiny edge function, or a desktop wrapper such as Tauri where CORS doesn't apply).
 
-## Logs (`logs/app.log`)
+## Logs (`logs/YYYY-MM-DD/<userId>.log`)
 
-While the dev/preview server runs, `vite/devLog.js` appends to `logs/app.log` (gitignored by `*.log`):
-- `[dav]` lines from the proxy: method, target, status and timing for each request.
-- `[app]` lines that the browser POSTs to `/__log` via `src/lib/log.js`: sign-in, sync changes, shown errors, uncaught errors, MyTime paste parsing, the import plan, and each import write.
+`vite/appLog.js` writes one file per user per UTC day under `logs/` (gitignored), on the dev and preview servers. Production uses the same module.
+- `userId` is the first 16 hex characters of `HMAC-SHA256(LOG_SECRET, lowercased username)`, computed on the server. Entries without a user go to `anonymous.log`. To find a user's log, call `userIdFor(email, LOG_SECRET)`. Without `LOG_SECRET`, an insecure default secret is used, with a warning.
+- `[dav]` lines come from the proxy: method, target, status and timing for each request. They go to the user's file (username read from the Basic auth header, which itself is never logged) only when the upstream reply isn't a 401.
+- `[app]` lines are POSTed by the browser to `/__log` via `src/lib/log.js`, with the username set by `setLogUser`. That username is unverified, so `/__log` is rate-limited per IP (`TRUST_PROXY=1` reads X-Forwarded-For). Each user file is capped at 1 MB a day and the folder at 500 MB. Day folders older than `LOG_RETENTION_DAYS` (default 14) are deleted at startup and daily.
+- `log(message, data, prodData)` is always sent, but production builds send `prodData` (counts, IDs) in place of `data`. Pass a reduced version whenever `data` names calendars, event titles or times. `logDev` is sent only from dev builds.
 
-Check this file to debug a run the user did in their browser. Never log credentials or full iCalendar bodies. The bookmarklet can't reach the server, so it appends a `[MyTime bookmarklet vN] …` summary line to the copied text, and the app logs that line when it's pasted.
+Check these files to debug a run the user did in their browser. Never log credentials or full iCalendar bodies. The bookmarklet can't reach the server, so it appends a `[MyTime bookmarklet vN] …` summary line to the copied text, and the app logs that line when it's pasted.
 
 ## Architecture
 
