@@ -288,6 +288,11 @@ body {
   opacity: 0.7;
 }
 
+.hint.remember-warning {
+  opacity: 1;
+  color: var(--color-error);
+}
+
 .empty-state {
   opacity: 0.6;
   font-style: italic;

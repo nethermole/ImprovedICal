@@ -14,10 +14,13 @@ server/data
 # time-sensitive and gitignored; reservedList.json/dragonTypes.json stay tracked.
 scripts/data/priceCache.json
 
-# Env / secrets
+# Env / secrets (.env.deploy holds deploy.sh's machine-specific settings)
 .env
 .env.*
 !.env.example
+
+# Claude Code's local, uncommitted project notes (machine-specific details)
+CLAUDE.local.md
 
 # Logs
 logs/

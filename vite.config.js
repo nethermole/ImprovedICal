@@ -20,15 +20,16 @@ export default defineConfig(({ mode }) => {
     secret: env.LOG_SECRET || undefined,
     retentionDays: Number(env.LOG_RETENTION_DAYS) || 14,
   });
-  // Set TRUST_PROXY=1 behind a reverse proxy, so rate limits use X-Forwarded-For.
-  const trustProxy = env.TRUST_PROXY === '1';
+  // Behind a reverse proxy, rate limits key on the client's real IP: TRUST_PROXY=1
+  // reads X-Forwarded-For, TRUST_PROXY=cloudflare reads CF-Connecting-IP.
+  const trustProxy = env.TRUST_PROXY || false;
 
   return {
-    plugins: [vue(), appLog({ log, trustProxy }), davProxy({ allowedHosts, log })],
+    plugins: [vue(), appLog({ log, trustProxy }), davProxy({ allowedHosts, log, trustProxy })],
     test: {
       environment: 'jsdom',
       globals: true,
-      include: ['src/**/*.test.js', 'vite/**/*.test.js'],
+      include: ['src/**/*.test.js', 'vite/**/*.test.js', 'server/**/*.test.js'],
     },
   };
 });

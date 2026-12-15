@@ -1,0 +1,7 @@
+# Allowlist: only what the Dockerfile copies.
+*
+!package.json
+!server/index.js
+!vite/davProxy.js
+!vite/appLog.js
+!dist/

@@ -1,0 +1,118 @@
+# The calendar app: the Node server (server/index.js) serving the built app,
+# the CalDAV proxy and the per-user log. Reached only through cloudflared
+# (20-cloudflared.yaml, 30-networkpolicy.yaml); there is no Ingress.
+#
+# Secret, created by deploy.sh on first deploy and never stored in the repo:
+#   calendar-log  key LOG_SECRET  (keys the per-user log IDs; keep it stable)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: calendar-logs
+  namespace: calendar
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      # The app caps the folder at 500 MB itself (vite/appLog.js).
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: calendar
+  namespace: calendar
+spec:
+  selector:
+    app: calendar
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calendar
+  namespace: calendar
+spec:
+  replicas: 1
+  # One node and a ReadWriteOnce volume on it: the new pod can start beside the
+  # old one, so updates have no downtime.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: calendar
+  template:
+    metadata:
+      labels:
+        app: calendar
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: calendar
+          # Tag set by kustomization.yaml (deploy.sh writes it). The image is
+          # imported on the node; there is no registry.
+          image: docker.io/library/calendar:set-by-kustomize
+          imagePullPolicy: Never
+          env:
+            - name: LOG_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-log
+                  key: LOG_SECRET
+            # Requests arrive through the Cloudflare tunnel; the visitor's IP is
+            # in CF-Connecting-IP. Safe to trust: only cloudflared can reach
+            # this pod (30-networkpolicy.yaml).
+            - name: TRUST_PROXY
+              value: cloudflare
+            - name: DAV_ALLOWED_HOSTS
+              value: "*.icloud.com"
+            - name: LOG_RETENTION_DAYS
+              value: "14"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 30
+            failureThreshold: 3
+          # The CPU limit keeps a request flood from starving the game API on
+          # the same node; normal use is a few millicores.
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: logs
+              mountPath: /data/logs
+      volumes:
+        - name: logs
+          persistentVolumeClaim:
+            claimName: calendar-logs

@@ -57,22 +57,22 @@ If a second person signs in on the same browser, they get these settings. The sh
 
 ### 3. Warn about "Remember me" on shared computers
 
-- [ ] Done
+- [x] Done:
+  - Ticking "Remember me" shows a warning: the password is saved in this browser, readable by anyone using it, so don't use it on a shared or public computer.
+  - Only one login is ever saved. A new sign-in replaces any older remembered one, in either storage.
+  - A saved login that the server rejects (401) is deleted. Network failures keep it.
+  - Signing out of a remembered login in one tab signs out its other tabs too.
 
 "Remember me" stores the app-specific password in plain text in localStorage. On a shared computer, the next person to open the site is signed in as the previous user.
 
 **Fix:** add a warning to the checkbox label, such as "Don't use on shared computers". Also make sure sign-out clears localStorage as well as sessionStorage.
 
-### 4. All users share one outbound IP to iCloud
+### 4. Choose a production host for the proxy
 
-- [ ] Acknowledged / mitigated
-
-Every user's CalDAV traffic leaves from the proxy's IP address. If iCloud rate-limits or flags that IP, every user is affected. This is fine at small scale, but worth watching. The proxy's `[dav]` timing lines, or the equivalent on the host, would show 429 or 503 responses.
-
-### 5. Choose a production host for the proxy
-
-- [ ] Decided
-- [ ] Implemented
+- [x] Decided: home k3s node, namespace `calendar`, public through a Cloudflare Tunnel
+- [x] Implemented: `server/index.js`, `Dockerfile`, `deploy/k8s/`, `deploy.sh` (see the Deployment section of CLAUDE.md)
+- [x] First deploy run (2026-12-15)
+- [x] `DeploymentVerification.md` after-deploy checks done (2026-12-15)
 
 `vite preview` isn't meant to be a production server, and a static `dist/` deploy won't work because the browser can't call iCloud directly (no CORS headers). Options:
 
@@ -83,3 +83,5 @@ Every user's CalDAV traffic leaves from the proxy's IP address. If iCloud rate-l
 - **A desktop wrapper** (Tauri or Electron): CORS doesn't apply, so no proxy is needed, but it isn't a web deploy.
 
 Whichever host you choose, keep the host allowlist (`DAV_ALLOWED_HOSTS`), forward only the headers in `FORWARD_REQUEST_HEADERS`, serve over HTTPS, and include the hardened logger from item 1. On serverless hosts with no persistent disk, item 1's files need a storage backend such as the host's log stream or a bucket.
+
+The shared outbound IP to iCloud (formerly item 4) moved to `DeploymentVerification.md`, as a check to run after deploying.

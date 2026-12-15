@@ -1,0 +1,66 @@
+# Cloudflare Tunnel connector: dials out to Cloudflare, which sends the public
+# hostname's traffic back through it to the calendar Service. No router port
+# forward and no Ingress are needed; Cloudflare terminates TLS.
+#
+# The tunnel is "remotely managed": its public hostname and target are set in
+# the Cloudflare dashboard (Zero Trust > Networks > Tunnels), not here. The
+# hostname's service must be HTTP to calendar.calendar.svc.cluster.local:80.
+#
+# Secret, created by deploy.sh on first deploy (it asks for the token) and
+# never stored in the repo:
+#   cloudflared-token  key token  (the tunnel token from the dashboard)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: calendar
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.12.0
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --metrics
+            - 0.0.0.0:2000
+            - run
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared-token
+                  key: token
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

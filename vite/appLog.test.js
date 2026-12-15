@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import {
   ANONYMOUS,
+  clientIp,
   createLogMiddleware,
   createLogStore,
   createRateLimiter,
@@ -63,11 +64,33 @@ describe('createLogStore', () => {
     expect(text).not.toContain('line 19');
   });
 
-  it('drops everything once the folder is over its cap', () => {
-    const log = store({ maxTotalBytes: 150 });
-    for (let i = 0; i < 20; i++) log('app', `line ${i}`, undefined, `user${i}`);
+  it('deletes the oldest days to make room once the folder is over its cap', () => {
+    for (const day of ['2026-12-10', '2026-12-12']) {
+      mkdirSync(join(dir, day));
+      writeFileSync(join(dir, day, 'x.log'), 'x'.repeat(400));
+    }
+    const log = store({ maxTotalBytes: 1000 });
+    log('app', 'today', undefined, 'u');
+    expect(readdirSync(dir).sort()).toEqual(['2026-12-12', '2026-12-15']);
+    expect(read(userIdFor('u', 's3cret'))).toContain('today');
+  });
+
+  it("drops entries only when today's logs alone are over the cap", () => {
+    const log = store({ maxTotalBytes: 300 });
+    for (let i = 0; i < 20; i++) log('app', `line ${i}`, undefined, 'u');
+    const text = read(userIdFor('u', 's3cret'));
+    expect(text).toContain('line 0');
+    expect(text).not.toContain('line 19');
+  });
+
+  it('sends users past the daily file limit to anonymous.log', () => {
+    const log = store({ maxUserFilesPerDay: 3 });
+    for (let i = 0; i < 6; i++) log('app', `from user${i}`, undefined, `user${i}`);
+    log('app', 'again', undefined, 'user0');
     const files = readdirSync(join(dir, '2026-12-15'));
-    expect(files.length).toBeLessThan(5);
+    expect(files).toHaveLength(4);
+    expect(read(ANONYMOUS)).toContain('from user5');
+    expect(read(userIdFor('user0', 's3cret'))).toContain('again');
   });
 
   it('prunes day folders older than the retention period', () => {
@@ -86,6 +109,9 @@ describe('createRateLimiter', () => {
     let t = 0;
     const allow = createRateLimiter({ limit: 2, windowMs: 1000, now: () => t });
     expect([allow('a'), allow('a'), allow('a'), allow('b')]).toEqual([true, true, false, true]);
+    expect(allow.firstRefusal('a')).toBe(true);
+    allow('a');
+    expect(allow.firstRefusal('a')).toBe(false);
     t = 1000;
     expect(allow('a')).toBe(true);
   });
@@ -122,5 +148,14 @@ describe('log middleware', () => {
     const req = { url: '/x', method: 'GET' };
     expect(await new Promise((r) => middleware(req, {}, () => r('next')))).toBe('next');
     expect(existsSync(join(dir, '2026-12-15'))).toBe(false);
+  });
+});
+
+describe('clientIp', () => {
+  const req = { headers: { 'cf-connecting-ip': '9.9.9.9', 'x-forwarded-for': '8.8.8.8, 10.0.0.1' }, socket: { remoteAddress: '10.42.0.5' } };
+  it('uses the socket unless a proxy is trusted', () => {
+    expect(clientIp(req, false)).toBe('10.42.0.5');
+    expect(clientIp(req, '1')).toBe('8.8.8.8');
+    expect(clientIp(req, 'cloudflare')).toBe('9.9.9.9');
   });
 });

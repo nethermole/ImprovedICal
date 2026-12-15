@@ -12,21 +12,32 @@ Styling follows `../mtgCollectionCataloger`: `src/theme.css` is copied from it u
 npm run dev       # Vite dev server, with the CalDAV proxy mounted
 npm run build     # production build
 npm run preview   # serve the build; the proxy is mounted here too
-npm test          # vitest run (src/**/*.test.js, vite/**/*.test.js)
+npm test          # vitest run (src/**/*.test.js, vite/**/*.test.js, server/**/*.test.js)
+npm start         # production server (server/index.js) on dist/; needs LOG_SECRET
+./deploy.sh       # build, test, and deploy to the home k3s node (see Deployment)
 ```
 
 ## The CORS proxy (`vite/davProxy.js`)
 
 CalDAV servers, iCloud included, send no CORS headers, so the browser can't call them directly. A Vite plugin mounts a stateless forwarding middleware at `/dav/<host[:port]>/<path>` → `https://<host>/<path>` on both the dev and preview servers. Only hosts on the allowlist are forwarded: `DAV_ALLOWED_HOSTS` env var, comma-separated, default `*.icloud.com`. It's needed because iCloud hands out absolute URLs on per-account partition hosts (`pNN-caldav.icloud.com`) during discovery.
 
-Consequence: a plain static deploy of `dist/` will **not** work. Hosting this anywhere needs something equivalent to the proxy (a tiny edge function, or a desktop wrapper such as Tauri where CORS doesn't apply).
+Consequence: a plain static deploy of `dist/` will **not** work. In production, `server/index.js` mounts the same middleware (see Deployment). The proxy caps request bodies at 5 MB, times out upstream calls after 30 s, and marks every response `Cache-Control: no-store` so no shared cache can hand one user's calendar to another. It allows 300 requests a minute per client IP (429 after that, logged once per IP per minute) and 20 upstream calls in flight at once (503 after that), so a flood can't use this server to hammer iCloud from one IP or exhaust the pod.
+
+## Deployment
+
+Production is one Node server (`server/index.js`: Node built-ins only) that serves `dist/`, `/dav/`, `/__log` and `/healthz`, with strict security headers (CSP `default-src 'self'`). It runs in namespace `calendar` on a single-node k3s cluster at home. The repo is public: the node's address, the public hostname and anything else about the home network go only in gitignored files (`.env.deploy` for `deploy.sh`, `CLAUDE.local.md` for notes), never in committed files.
+- `Dockerfile`: `node:24-alpine` plus the server and a `dist/` built beforehand (so `VITE_MYTIME_URL` from `.env.local` is baked in). `.dockerignore` is an allowlist.
+- `deploy/k8s/`: the app Deployment (non-root, read-only root filesystem, logs on a `local-path` PVC at `/data/logs`), a `cloudflared` Deployment for a remotely managed Cloudflare Tunnel (hostname configured in the Cloudflare dashboard, pointing at `calendar.calendar.svc.cluster.local:80`), and NetworkPolicies letting only cloudflared reach the app. There's no Ingress and no router port forward. `TRUST_PROXY=cloudflare` makes the log rate limit use `CF-Connecting-IP`.
+- `deploy.sh`: tests, builds, imports the image on the node (`sudo k3s ctr images import`, so it asks for the sudo password; no registry), creates missing secrets (`calendar-log` generated, `cloudflared-token` pasted), applies with the build's tag, and checks health. The user runs it; Claude can only do read-only `kubectl` over ssh and must not use sudo there.
+- Abuse protection: the app's own limits (above), CPU and memory limits on both pods, `public/robots.txt` plus an `X-Robots-Tag: noindex` header, and, set up in the Cloudflare dashboard, one WAF rate-limiting rule.
+- Step-by-step instructions (tunnel setup, Cloudflare protections, running `deploy.sh`, rollback) are in `DeploySteps.md`; after-deploy checks are in `DeploymentVerification.md`.
 
 ## Logs (`logs/YYYY-MM-DD/<userId>.log`)
 
 `vite/appLog.js` writes one file per user per UTC day under `logs/` (gitignored), on the dev and preview servers. Production uses the same module.
 - `userId` is the first 16 hex characters of `HMAC-SHA256(LOG_SECRET, lowercased username)`, computed on the server. Entries without a user go to `anonymous.log`. To find a user's log, call `userIdFor(email, LOG_SECRET)`. Without `LOG_SECRET`, an insecure default secret is used, with a warning.
 - `[dav]` lines come from the proxy: method, target, status and timing for each request. They go to the user's file (username read from the Basic auth header, which itself is never logged) only when the upstream reply isn't a 401.
-- `[app]` lines are POSTed by the browser to `/__log` via `src/lib/log.js`, with the username set by `setLogUser`. That username is unverified, so `/__log` is rate-limited per IP (`TRUST_PROXY=1` reads X-Forwarded-For). Each user file is capped at 1 MB a day and the folder at 500 MB. Day folders older than `LOG_RETENTION_DAYS` (default 14) are deleted at startup and daily.
+- `[app]` lines are POSTed by the browser to `/__log` via `src/lib/log.js`, with the username set by `setLogUser`. After each start, `server/index.js` logs one `client IP check` line saying whether the proxy's client-IP header arrived (never the IP). That username is unverified, so `/__log` is rate-limited per IP (`TRUST_PROXY=1` reads X-Forwarded-For). Each user file is capped at 1 MB a day. At most 200 user files start per day; later users go to `anonymous.log`. Past 500 MB in total, the oldest day folders are deleted to make room (one day can't exceed about 201 MB, so today always fits). Day folders older than `LOG_RETENTION_DAYS` (default 14) are deleted at startup and daily.
 - `log(message, data, prodData)` is always sent, but production builds send `prodData` (counts, IDs) in place of `data`. Pass a reduced version whenever `data` names calendars, event titles or times. `logDev` is sent only from dev builds.
 
 Check these files to debug a run the user did in their browser. Never log credentials or full iCalendar bodies. The bookmarklet can't reach the server, so it appends a `[MyTime bookmarklet vN] …` summary line to the copied text, and the app logs that line when it's pasted.

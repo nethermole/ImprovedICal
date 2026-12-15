@@ -157,6 +157,29 @@ export function useCalendar() {
   // Without this, every hot reload in dev leaves the old instance polling.
   onScopeDispose(stopPolling);
 
+  /** Deletes the saved login from both storages. */
+  function forgetStoredLogin() {
+    for (const storage of [sessionStorage, localStorage]) {
+      try {
+        storage.removeItem(ACCOUNT_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  // Whether this tab's login came from "Remember me" (localStorage), so a
+  // sign-out in another tab, which removes it, signs this tab out too.
+  let remembered = false;
+  function onStorage(e) {
+    if (e.key === ACCOUNT_KEY && e.newValue === null && remembered && status.value !== 'signedOut') {
+      log('signed out in another tab');
+      signOut();
+    }
+  }
+  window.addEventListener('storage', onStorage);
+  onScopeDispose(() => window.removeEventListener('storage', onStorage));
+
   async function signIn({ serverUrl, username, password, remember }) {
     status.value = 'connecting';
     error.value = '';
@@ -182,9 +205,13 @@ export function useCalendar() {
       // The app-specific password has to be kept to talk to the server at
       // all; by default only for this tab (sessionStorage), and in
       // localStorage only when the user explicitly asks to be remembered.
+      // Only one saved login at a time, so an older remembered one (perhaps
+      // someone else's) never outlives this sign-in.
       const stored = JSON.stringify({ serverUrl, username, password });
+      forgetStoredLogin();
       try {
         (remember ? localStorage : sessionStorage).setItem(ACCOUNT_KEY, stored);
+        remembered = remember;
       } catch {
         // storage unavailable — stays signed in for this page load only
       }
@@ -192,6 +219,17 @@ export function useCalendar() {
     } catch (err) {
       auth = null;
       status.value = 'signedOut';
+      // A saved password the server now rejects is useless; don't keep it.
+      // Other failures (network, server down) keep it for the next try.
+      const saved = readStored(ACCOUNT_KEY);
+      if (
+        err?.status === 401 &&
+        saved?.username === username &&
+        saved?.serverUrl === serverUrl
+      ) {
+        forgetStoredLogin();
+        log('sign-in failed: removed rejected saved login');
+      }
       log('sign-in failed');
       setError(err);
       setLogUser(null);
@@ -201,13 +239,8 @@ export function useCalendar() {
 
   function signOut() {
     stopPolling();
-    for (const storage of [sessionStorage, localStorage]) {
-      try {
-        storage.removeItem(ACCOUNT_KEY);
-      } catch {
-        // ignore
-      }
-    }
+    forgetStoredLogin();
+    remembered = false;
     log('signed out');
     setLogUser(null);
     setSettingsAccount(null);

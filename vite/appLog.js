@@ -9,8 +9,15 @@
  *   their email (e.g. `node -e` with the same LOG_SECRET).
  * - Entries without a user go to `anonymous.log`.
  * - Usernames sent to `/__log` are not verified, so anyone can write under
- *   any name. The caps below bound the damage: each user's file has a daily
- *   size cap, the whole folder has a cap, and `/__log` has a per-IP rate limit.
+ *   any name. The caps below bound the damage, so a flood can neither fill
+ *   the disk nor stop logging:
+ *   - each user's file stops at `maxFileBytes` a day;
+ *   - at most `maxUserFilesPerDay` user files start each day; entries for
+ *     further users go to `anonymous.log` (itself capped);
+ *   - past `maxTotalBytes`, the oldest day folders are deleted to make room.
+ *     One day can hold at most (maxUserFilesPerDay + 1) × maxFileBytes
+ *     (about 201 MB by default), under the 500 MB total, so today always fits;
+ *   - `/__log` has a per-IP rate limit.
  * - Day folders older than `retentionDays` are deleted at startup and daily.
  *
  * Never log credentials or iCalendar bodies.
@@ -59,6 +66,7 @@ export function createLogStore({
   secret = DEV_SECRET,
   maxFileBytes = 1024 * 1024,
   maxTotalBytes = 500 * 1024 * 1024,
+  maxUserFilesPerDay = 200,
   retentionDays = 14,
   now = () => new Date(),
   warn = (msg) => console.warn(`[app-log] ${msg}`),
@@ -66,7 +74,47 @@ export function createLogStore({
   let total = null; // bytes in `dir`, computed lazily
   const fileSizes = new Map(); // path → bytes, for files written today
   const capped = new Set(); // paths that hit their cap and got the notice line
+  const dayUsers = new Map(); // day → Set of user IDs with a file that day
   let totalCapWarned = false;
+  let userCapWarnedDay = null;
+
+  function usersOn(day, dayDir) {
+    if (!dayUsers.has(day)) {
+      let ids = [];
+      try {
+        ids = readdirSync(dayDir).map((f) => f.replace(/\.log$/, ''));
+      } catch {
+        // no folder yet
+      }
+      dayUsers.set(day, new Set(ids.filter((id) => id !== ANONYMOUS)));
+    }
+    return dayUsers.get(day);
+  }
+
+  function forgetCaches() {
+    total = null;
+    fileSizes.clear();
+    capped.clear();
+    dayUsers.clear();
+  }
+
+  /** Deletes the oldest day folders (never `today`) until `bytes` more fit. Returns whether they do. */
+  function makeRoom(bytes, today) {
+    if (currentTotal() + bytes <= maxTotalBytes) return true;
+    let days = [];
+    try {
+      days = readdirSync(dir).filter((n) => DAY_DIR_RE.test(n) && n !== today).sort();
+    } catch {
+      // folder doesn't exist yet
+    }
+    for (const day of days) {
+      rmSync(join(dir, day), { recursive: true, force: true });
+      forgetCaches();
+      warn(`log folder reached ${maxTotalBytes} bytes; deleted the oldest day, ${day}`);
+      if (currentTotal() + bytes <= maxTotalBytes) return true;
+    }
+    return false;
+  }
 
   function currentTotal() {
     if (total === null) {
@@ -106,15 +154,28 @@ export function createLogStore({
       (data === undefined ? '' : ` ${JSON.stringify(data)}`) +
       '\n';
     try {
-      const dayDir = join(dir, time.toISOString().slice(0, 10));
-      const id = username ? userIdFor(username, secret) : ANONYMOUS;
+      const day = time.toISOString().slice(0, 10);
+      const dayDir = join(dir, day);
+      let id = username ? userIdFor(username, secret) : ANONYMOUS;
+      if (id !== ANONYMOUS) {
+        const users = usersOn(day, dayDir);
+        if (!users.has(id)) {
+          if (users.size >= maxUserFilesPerDay) {
+            if (userCapWarnedDay !== day) warn(`over ${maxUserFilesPerDay} user logs today; new users go to anonymous.log`);
+            userCapWarnedDay = day;
+            id = ANONYMOUS;
+          } else {
+            users.add(id);
+          }
+        }
+      }
       const path = join(dayDir, `${id}.log`);
-      if (currentTotal() + Buffer.byteLength(line) > maxTotalBytes) {
-        if (!totalCapWarned) warn(`log folder is over ${maxTotalBytes} bytes; dropping entries`);
+      if (capped.has(path)) return;
+      if (!makeRoom(Buffer.byteLength(line) + 200, day)) {
+        if (!totalCapWarned) warn(`today's logs alone exceed ${maxTotalBytes} bytes; dropping entries`);
         totalCapWarned = true;
         return;
       }
-      if (capped.has(path)) return;
       mkdirSync(dayDir, { recursive: true });
       if (sizeOf(path) + Buffer.byteLength(line) > maxFileBytes) {
         capped.add(path);
@@ -137,10 +198,8 @@ export function createLogStore({
     } catch {
       // folder doesn't exist yet
     }
-    total = null;
+    forgetCaches();
     totalCapWarned = false;
-    fileSizes.clear();
-    capped.clear();
   };
 
   log.userIdFor = (username) => userIdFor(username, secret);
@@ -149,10 +208,14 @@ export function createLogStore({
   return log;
 }
 
-/** Fixed-window rate limiter: `allow(key)` is false past `limit` calls per window. */
+/**
+ * Fixed-window rate limiter: `allow(key)` is false past `limit` calls per
+ * window. `allow.firstRefusal(key)` is true right after the call that first
+ * went over, so callers can log a refusal once per window, not per request.
+ */
 export function createRateLimiter({ limit, windowMs = 60_000, now = () => Date.now() }) {
   const windows = new Map(); // key → { start, count }
-  return function allow(key) {
+  function allow(key) {
     const t = now();
     if (windows.size > 10_000) {
       for (const [k, w] of windows) if (t - w.start >= windowMs) windows.delete(k);
@@ -164,12 +227,22 @@ export function createRateLimiter({ limit, windowMs = 60_000, now = () => Date.n
     }
     w.count += 1;
     return w.count <= limit;
-  };
+  }
+  allow.firstRefusal = (key) => windows.get(key)?.count === limit + 1;
+  return allow;
 }
 
-/** The client's IP: the first X-Forwarded-For entry when behind a trusted reverse proxy. */
+/**
+ * The client's IP. `trustProxy`: falsy = the socket address; 'cloudflare' =
+ * the CF-Connecting-IP header (set by Cloudflare, behind a tunnel); anything
+ * else truthy = the first X-Forwarded-For entry. Only trust a header when
+ * nothing but that proxy can reach the server.
+ */
 export function clientIp(req, trustProxy) {
-  const forwarded = trustProxy && req.headers['x-forwarded-for'];
+  if (trustProxy === 'cloudflare' && req.headers['cf-connecting-ip']) {
+    return String(req.headers['cf-connecting-ip']).trim();
+  }
+  const forwarded = trustProxy && trustProxy !== 'cloudflare' && req.headers['x-forwarded-for'];
   if (forwarded) return String(forwarded).split(',')[0].trim();
   return req.socket?.remoteAddress ?? 'unknown';
 }

@@ -16,9 +16,18 @@
  * an open proxy to arbitrary sites.
  */
 
-import { usernameFromAuthHeader } from './appLog.js';
+import { clientIp, createRateLimiter, usernameFromAuthHeader } from './appLog.js';
 
 const PREFIX = '/dav/';
+// Calendar uploads are a few KB; anything far bigger is refused, not buffered.
+const MAX_BODY = 5 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 30_000;
+// Abuse limits. A real session is far below them: a page load is about 10
+// requests, the sync loop 1-2 a minute, a big MyTime import about 100 writes.
+// They keep a flood from using this server to hammer iCloud from one IP
+// (which could get that IP throttled for every user) or exhaust the pod.
+const DEFAULT_PER_MINUTE = 300; // per client IP
+const DEFAULT_MAX_IN_FLIGHT = 20; // upstream requests at once, all clients
 
 // Request headers worth forwarding. Everything else (cookies, origin,
 // referer, browser fetch metadata) is dropped.
@@ -45,10 +54,21 @@ function hostAllowed(host, allowedHosts) {
   );
 }
 
+class BodyTooLarge extends Error {}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (c) => chunks.push(c));
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new BodyTooLarge());
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
     req.on('end', () => resolve(chunks.length ? Buffer.concat(chunks) : undefined));
     req.on('error', reject);
   });
@@ -65,9 +85,39 @@ function rewriteLocation(location, upstreamUrl) {
 // request: method, target, status and timing, never headers or bodies. The
 // line goes to the user's log only when the server accepted their login (not
 // a 401), so a made-up username can't put lines in someone else's log.
-export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
+export function createDavProxyMiddleware({
+  allowedHosts,
+  log = () => {},
+  perMinute = DEFAULT_PER_MINUTE,
+  maxInFlight = DEFAULT_MAX_IN_FLIGHT,
+  trustProxy = false,
+  now,
+}) {
+  const allow = createRateLimiter({ limit: perMinute, now });
+  let inFlight = 0;
+
+  function refuse(req, res, status, message) {
+    req.resume(); // drain any body without buffering it
+    res.statusCode = status;
+    res.setHeader('retry-after', status === 429 ? '60' : '5');
+    res.setHeader('cache-control', 'no-store');
+    res.end(message);
+  }
+
   return async function davProxy(req, res, next) {
     if (!req.url.startsWith(PREFIX)) return next();
+
+    const ip = clientIp(req, trustProxy);
+    if (!allow(ip)) {
+      // Logged once per IP per minute, so a flood can't fill the log either.
+      if (allow.firstRefusal(ip)) log('dav', `rate limit: over ${perMinute}/min from one client; refusing until the minute is up`);
+      refuse(req, res, 429, 'dav proxy: too many requests');
+      return;
+    }
+    if (inFlight >= maxInFlight) {
+      refuse(req, res, 503, 'dav proxy: busy, try again shortly');
+      return;
+    }
 
     const rest = req.url.slice(PREFIX.length);
     const slash = rest.indexOf('/');
@@ -96,6 +146,7 @@ export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
       if (req.headers[name]) headers[name] = req.headers[name];
     }
 
+    inFlight += 1;
     try {
       const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req);
       const upstream = await fetch(upstreamUrl, {
@@ -103,9 +154,13 @@ export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
         headers,
         body,
         redirect: 'manual',
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
 
       res.statusCode = upstream.status;
+      // Responses are one user's calendar data: no shared cache (Cloudflare,
+      // a corporate proxy) may ever keep one and serve it to someone else.
+      res.setHeader('cache-control', 'no-store');
       for (const name of FORWARD_RESPONSE_HEADERS) {
         const value = upstream.headers.get(name);
         if (!value) continue;
@@ -118,16 +173,25 @@ export function createDavProxyMiddleware({ allowedHosts, log = () => {} }) {
       res.end(Buffer.from(await upstream.arrayBuffer()));
       done(upstream.status, '', upstream.status !== 401);
     } catch (err) {
+      if (err instanceof BodyTooLarge) {
+        done(413, ' body too large');
+        res.statusCode = 413;
+        res.end('dav proxy: request body too large');
+        return;
+      }
       done(502, ` ${err.message}`);
       res.statusCode = 502;
+      res.setHeader('cache-control', 'no-store');
       res.end(`dav proxy: upstream request failed: ${err.message}`);
+    } finally {
+      inFlight -= 1;
     }
   };
 }
 
 export default function davProxy(options = {}) {
   const allowedHosts = options.allowedHosts ?? ['*.icloud.com'];
-  const middleware = createDavProxyMiddleware({ allowedHosts, log: options.log });
+  const middleware = createDavProxyMiddleware({ allowedHosts, log: options.log, trustProxy: options.trustProxy });
   return {
     name: 'dav-proxy',
     configureServer(server) {

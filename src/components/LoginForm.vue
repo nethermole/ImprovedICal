@@ -38,8 +38,12 @@ function submit() {
     </label>
     <label class="checkbox-option">
       <input v-model="form.remember" type="checkbox" />
-      Remember me on this device (stores the password in localStorage)
+      Remember me on this device
     </label>
+    <p v-if="form.remember" class="hint remember-warning">
+      This saves your app-specific password in this browser, where anyone using it can
+      read it. Don't use on a shared or public computer. Signing out deletes it.
+    </p>
     <p class="hint">
       iCloud requires an app-specific password, created at appleid.apple.com under
       Sign-In and Security. Your credentials only go to the CalDAV server, through this
