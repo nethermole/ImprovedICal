@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 ## What this is
 
 A Vue 3 single-page web client for a CalDAV calendar account (iCloud by default), with 2-way sync. The CalDAV server is the only state: there's no app backend and no database. The only things kept in the browser are the login (sessionStorage, or localStorage if "Remember me" is checked) and UI settings. Settings are kept per account: `src/lib/settings.js` stores one localStorage entry per account, keyed by a hash of server URL + username. `accountSetting(name, fallback)` gives a shared ref that switches when `setSettingsAccount` runs at sign-in and sign-out. New settings must go through it, never straight to localStorage. The first account to sign in after the switch took over the old global keys.
@@ -15,7 +17,11 @@ npm run preview   # serve the build; the proxy is mounted here too
 npm test          # vitest run (src/**/*.test.js, vite/**/*.test.js, server/**/*.test.js)
 npm start         # production server (server/index.js) on dist/; needs LOG_SECRET
 ./deploy.sh       # build, test, and deploy to the home k3s node (see Deployment)
+npx vitest run src/lib/icalEvents.test.js   # one test file
+npx vitest run -t "name"                    # tests whose name matches
 ```
+
+Tests run in jsdom with vitest globals on (config is in `vite.config.js`, not a separate vitest config). There's no linter or formatter. `devDocs/caldav-interface.md` holds CalDAV protocol notes.
 
 ## The CORS proxy (`vite/davProxy.js`)
 
