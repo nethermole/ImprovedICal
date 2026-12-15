@@ -11,16 +11,15 @@
 import { computed, ref, watch } from 'vue';
 import { MYTIME_BOOKMARKLET_HREF } from '../lib/mytimeBookmarklet.js';
 import {
-  COMMUTE_KEY,
   COMMUTE_MINUTES,
   parseSchedule,
   pickShiftCalendar,
-  rememberedShiftCalendar,
   shiftDrafts,
-  SHIFT_CALENDAR_KEY,
+  shiftCalendarSetting,
 } from '../lib/mytimeSchedule.js';
 import { BOOKMARKLET_SUMMARY_RE } from '../lib/mytimeBookmarklet.js';
 import { log, logTime } from '../lib/log.js';
+import { accountSetting } from '../lib/settings.js';
 
 const props = defineProps({
   calendars: { type: Array, required: true },
@@ -35,7 +34,7 @@ const pasted = ref('');
 const showBookmarkletHelp = ref(false);
 
 const writable = computed(() => props.calendars.filter((c) => !c.readOnly));
-const target = ref(rememberedShiftCalendar());
+const target = shiftCalendarSetting();
 
 // Default to the remembered calendar, else one that looks like a work calendar.
 watch(
@@ -45,29 +44,7 @@ watch(
   },
   { immediate: true }
 );
-watch(target, (url) => {
-  try {
-    localStorage.setItem(SHIFT_CALENDAR_KEY, url);
-  } catch {
-    // storage unavailable — falls back to the default next time
-  }
-});
-
-function storedCommute() {
-  try {
-    return localStorage.getItem(COMMUTE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-const commute = ref(storedCommute());
-watch(commute, (on) => {
-  try {
-    localStorage.setItem(COMMUTE_KEY, on ? '1' : '0');
-  } catch {
-    // storage unavailable — the setting lasts for this page load only
-  }
-});
+const commute = accountSetting('mytimeCommute', false);
 
 const parsed = computed(() => parseSchedule(pasted.value));
 const drafts = computed(() => shiftDrafts(parsed.value.shifts, { commute: commute.value }));

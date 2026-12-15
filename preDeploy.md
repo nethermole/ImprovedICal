@@ -39,7 +39,9 @@ Considered and rejected for now: a third-party error tracker (Sentry etc.). It s
 
 ### 2. Clear or separate per-account settings on a shared browser
 
-- [ ] Done
+- [x] Done: every setting is now per account (`src/lib/settings.js`). Only the login itself is stored outside it.
+
+**Correction found while fixing it:** a stale shift-import target couldn't cause a failed import. Calendar URLs are unique to each account, and `pickShiftCalendar` already ignored a remembered URL that wasn't in the signed-in account's list. The real issues were shared preferences and the previous user's calendar URLs, which contain their iCloud account number, left in storage. Both are fixed now.
 
 Several settings stay in localStorage after sign-out and aren't tied to an account:
 

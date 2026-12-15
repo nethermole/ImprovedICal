@@ -3,7 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useCalendar } from './composables/useCalendar.js';
 import { addDays, addMonths, formatMonth, startOfDay, startOfMonth } from './lib/dates.js';
 import { MAX_DAYS } from './lib/appointmentFinder.js';
-import { isCommute, pickShiftCalendar, rememberedShiftCalendar } from './lib/mytimeSchedule.js';
+import { isCommute, pickShiftCalendar, shiftCalendarSetting } from './lib/mytimeSchedule.js';
+import { accountSetting } from './lib/settings.js';
 import { log } from './lib/log.js';
 import LoginForm from './components/LoginForm.vue';
 import AccountMenu from './components/AccountMenu.vue';
@@ -38,40 +39,22 @@ const preview = ref(null);
 const pickingCommute = ref(false);
 const commutePanel = ref(null);
 
-/** A checkbox setting remembered on this device. */
-function storedFlag(key, fallback) {
-  let initial = fallback;
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved !== null) initial = saved === '1';
-  } catch {
-    // storage unavailable — use the default
-  }
-  const flag = ref(initial);
-  watch(flag, (on) => {
-    try {
-      localStorage.setItem(key, on ? '1' : '0');
-    } catch {
-      // storage unavailable — the setting lasts for this page load only
-    }
-  });
-  return flag;
-}
-
-const hidePast = storedFlag('calendar-hide-past-v1', false);
-const showCalendars = storedFlag('calendar-show-calendars-v1', true);
-const showMyTime = storedFlag('calendar-show-mytime-v1', true);
-const showFinder = storedFlag('calendar-show-finder-v1', true);
-const showJobHours = storedFlag('calendar-show-job-hours-v1', false);
-const showCommutes = storedFlag('calendar-show-commutes-v1', true);
-const tintOffDays = storedFlag('calendar-tint-off-days-v1', false);
+// Checkbox settings, remembered per account on this device (see settings.js).
+const hidePast = accountSetting('hidePast', false);
+const showCalendars = accountSetting('showCalendars', true);
+const showMyTime = accountSetting('showMyTime', true);
+const showFinder = accountSetting('showFinder', true);
+const showJobHours = accountSetting('showJobHours', false);
+const showCommutes = accountSetting('showCommutes', true);
+const tintOffDays = accountSetting('tintOffDays', false);
+const shiftCalendar = shiftCalendarSetting();
 
 // The calendar MyTime shifts go into, totalled per week when showJobHours is on
 // and used for the off-day tint when tintOffDays is on.
 const jobCalendar = computed(() =>
   pickShiftCalendar(
     calendars.value.filter((c) => !c.readOnly),
-    rememberedShiftCalendar()
+    shiftCalendar.value
   )
 );
 

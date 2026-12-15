@@ -24,6 +24,7 @@
  *
  * Times are taken as local time in the browser's time zone.
  */
+import { accountSetting } from './settings.js';
 
 const MONTHS = [
   'january', 'february', 'march', 'april', 'may', 'june',
@@ -40,9 +41,6 @@ const JOB_RE = /^\d+(?:\/[^/]+){2,}$/;
 
 export const SHIFT_UID_PREFIX = 'mytime-';
 
-/** localStorage key for the calendar shifts were last imported into. */
-export const SHIFT_CALENDAR_KEY = 'calendar-mytime-target-v1';
-
 /**
  * The calendar shifts go into: `remembered` (a URL) if it's among `writable`,
  * else one that looks like a work calendar, else the first.
@@ -52,13 +50,9 @@ export function pickShiftCalendar(writable, remembered) {
   return (writable.find((c) => /work|job/i.test(c.name)) ?? writable[0])?.url ?? '';
 }
 
-/** The remembered shift calendar URL, or '' when none or storage is blocked. */
-export function rememberedShiftCalendar() {
-  try {
-    return localStorage.getItem(SHIFT_CALENDAR_KEY) ?? '';
-  } catch {
-    return '';
-  }
+/** The calendar shifts were last imported into (a URL; '' if none), per account. */
+export function shiftCalendarSetting() {
+  return accountSetting('shiftCalendar', '');
 }
 
 const DAY_MS = 86_400_000;
@@ -217,9 +211,6 @@ function hhmm(date) {
 
 /** Length of the "Commute" events put before and after each shift. */
 export const COMMUTE_MINUTES = 35;
-
-/** localStorage key for the "add commutes" checkbox. */
-export const COMMUTE_KEY = 'calendar-mytime-commute-v1';
 
 /** True for a commute: a MyTime commute leg, or any event titled "Commute". */
 export function isCommute(occurrence) {

@@ -10,7 +10,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { findOpenings, lastDay, MAX_DAYS, windowMinutes } from '../lib/appointmentFinder.js';
 import { addDays, formatTime, fromInputs, startOfDay, toDateInput } from '../lib/dates.js';
-import { pickShiftCalendar, rememberedShiftCalendar } from '../lib/mytimeSchedule.js';
+import { pickShiftCalendar, shiftCalendarSetting } from '../lib/mytimeSchedule.js';
 import { log, logDev } from '../lib/log.js';
 
 const props = defineProps({
@@ -51,7 +51,7 @@ watch(
     defaultLoaded = true;
     const job = pickShiftCalendar(
       list.filter((c) => !c.readOnly),
-      rememberedShiftCalendar()
+      shiftCalendarSetting().value
     );
     const today = startOfDay(new Date());
     let last = null;

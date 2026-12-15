@@ -2,7 +2,8 @@
  * All app state: the signed-in account, its calendars, the event resources
  * fetched for the visible month, and the sync loop. The CalDAV server is the
  * only source of truth — nothing here is persisted except the login (and
- * which calendars are hidden, a pure UI preference).
+ * per-account UI settings, such as which calendars are hidden; see
+ * settings.js).
  *
  * Sync model:
  * - Reads: every calendar's resources for the visible grid range are fetched
@@ -19,9 +20,9 @@ import { buildEventIcs, expandResource, newUid, updateEventIcs } from '../lib/ic
 import { monthGrid, startOfMonth } from '../lib/dates.js';
 import { COMMUTE_MINUTES, SHIFT_UID_PREFIX } from '../lib/mytimeSchedule.js';
 import { log, logDev, logTime, setLogUser } from '../lib/log.js';
+import { accountSetting, setSettingsAccount } from '../lib/settings.js';
 
 const ACCOUNT_KEY = 'calendar-account-v1';
-const HIDDEN_KEY = 'calendar-hidden-v1';
 const POLL_MS = 60_000;
 
 export const DEFAULT_SERVER = 'https://caldav.icloud.com';
@@ -43,7 +44,9 @@ export function useCalendar() {
   const account = ref(null); // { serverUrl, username, homeUrl }
   const calendars = ref([]);
   const resourcesByCalendar = reactive({}); // calendarUrl -> [{ url, etag, ics, calendarUrl }]
-  const hidden = ref(new Set(readStored(HIDDEN_KEY) ?? []));
+  // URLs of calendars toggled off, remembered per account (see settings.js).
+  const hiddenList = accountSetting('hidden', []);
+  const hidden = computed(() => new Set(hiddenList.value));
   const month = ref(startOfMonth(new Date()));
   const syncing = ref(false);
   const lastSynced = ref(null);
@@ -160,6 +163,7 @@ export function useCalendar() {
     auth = basicAuth(username, password);
     // Tagged before the outcome is known, so a failed sign-in can be found too.
     setLogUser(username);
+    setSettingsAccount(serverUrl, username);
     log('sign-in started', { serverUrl });
     try {
       const { homeUrl } = await discover(serverUrl, auth);
@@ -191,6 +195,7 @@ export function useCalendar() {
       log('sign-in failed');
       setError(err);
       setLogUser(null);
+      setSettingsAccount(null);
     }
   }
 
@@ -205,6 +210,7 @@ export function useCalendar() {
     }
     log('signed out');
     setLogUser(null);
+    setSettingsAccount(null);
     auth = null;
     account.value = null;
     calendars.value = [];
@@ -230,12 +236,7 @@ export function useCalendar() {
     const next = new Set(hidden.value);
     if (next.has(url)) next.delete(url);
     else next.add(url);
-    hidden.value = next;
-    try {
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
-    } catch {
-      // ignore
-    }
+    hiddenList.value = [...next];
   }
 
   watch(month, async () => {

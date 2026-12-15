@@ -8,36 +8,30 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { formatTime } from '../lib/dates.js';
+import { accountSetting } from '../lib/settings.js';
 
 const props = defineProps({
   addCommutes: { type: Function, required: true },
 });
 const picking = defineModel('picking', { type: Boolean, default: false });
 
-const DURATION_KEY = 'calendar-commute-minutes-v1';
-
-function storedMinutes() {
-  try {
-    const saved = Number(localStorage.getItem(DURATION_KEY));
-    if (saved > 0) return saved;
-  } catch {
-    // storage unavailable — use the default
-  }
-  return 35;
-}
-
-const initial = storedMinutes();
-const hours = ref(Math.floor(initial / 60));
-const mins = ref(initial % 60);
+// Remembered per account (see settings.js).
+const saved = accountSetting('commuteMinutes', 35);
+const hours = ref(0);
+const mins = ref(0);
 // Blank fields count as 0, so "1 h" with the minutes cleared still works.
 const minutes = computed(() => (Number(hours.value) || 0) * 60 + (Number(mins.value) || 0));
+watch(
+  saved,
+  (total) => {
+    if (!(total > 0) || total === minutes.value) return;
+    hours.value = Math.floor(total / 60);
+    mins.value = total % 60;
+  },
+  { immediate: true }
+);
 watch(minutes, (total) => {
-  if (!(total > 0)) return;
-  try {
-    localStorage.setItem(DURATION_KEY, String(total));
-  } catch {
-    // storage unavailable — the duration lasts for this page load only
-  }
+  if (total > 0) saved.value = total;
 });
 
 const adding = ref(false);
